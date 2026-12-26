@@ -1,12 +1,16 @@
 package com.supto.gallery
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ContentUris
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -47,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class MediaItem(val uri: Uri, val name: String, val album: String, val isVideo: Boolean, val dateAdded: Long = 0L)
 
@@ -61,11 +68,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun SupToGalleryApp() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val preferences = remember { context.getSharedPreferences("supto_gallery", android.content.Context.MODE_PRIVATE) }
     var favourites by remember {
         mutableStateOf(preferences.getStringSet("favourites", emptySet())?.toSet() ?: emptySet())
     }
     var media by remember { mutableStateOf(emptyList<MediaItem>()) }
+    var isLoading by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("Photos") }
     var selected by remember { mutableStateOf<MediaItem?>(null) }
     var selectedAlbum by remember { mutableStateOf<String?>(null) }
@@ -89,34 +98,45 @@ fun SupToGalleryApp() {
         return hasFullAccess || hasSelectedAccess
     }
 
-    fun loadMedia() {
+    suspend fun loadMedia(): List<MediaItem> = withContext(Dispatchers.IO) {
         val found = mutableListOf<MediaItem>()
         val collections = listOf(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI to false,
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true
         )
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.MediaColumns.DATE_ADDED
+        )
         collections.forEach { (collection, video) ->
             if (!hasMediaAccess(video)) return@forEach
-            val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED)
-            context.contentResolver.query(collection, projection, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                val albumCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
-                val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(idCol)
-                    val date = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
-                    found += MediaItem(
-                        uri = ContentUris.withAppendedId(collection, id),
-                        name = cursor.getString(nameCol) ?: "Media",
-                        album = if (albumCol >= 0) cursor.getString(albumCol) ?: "Other" else "Other",
-                        isVideo = video,
-                        dateAdded = date
-                    )
+            try {
+                context.contentResolver.query(
+                    collection, projection, null, null,
+                    MediaStore.MediaColumns.DATE_ADDED + " DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                    val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                    val albumCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                    val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(idCol)
+                        found += MediaItem(
+                            uri = ContentUris.withAppendedId(collection, id),
+                            name = cursor.getString(nameCol) ?: "Media",
+                            album = if (albumCol >= 0) cursor.getString(albumCol) ?: "Other" else "Other",
+                            isVideo = video,
+                            dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
+                        )
+                    }
                 }
+            } catch (_: SecurityException) {
+                // Media permissions can change while a query is running.
             }
         }
-        media = found.sortedByDescending { it.dateAdded }
+        found.sortedByDescending { it.dateAdded }
     }
 
     fun permissions() = when {
@@ -135,19 +155,51 @@ fun SupToGalleryApp() {
     var hasPermission by remember {
         mutableStateOf(permissions().any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED })
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        hasPermission = result.values.any { it }
-        if (hasPermission) loadMedia()
+
+    fun refreshMedia() {
+        coroutineScope.launch {
+            isLoading = true
+            hasPermission = permissions().any {
+                context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+            }
+            try {
+                if (hasPermission) media = loadMedia() else media = emptyList()
+            } catch (_: SecurityException) {
+                hasPermission = permissions().any {
+                    context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+                }
+                if (!hasPermission) media = emptyList()
+                Toast.makeText(context, "Media access changed. Please refresh.", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Unable to load media. Please try again.", Toast.LENGTH_SHORT).show()
+            } finally {
+                isLoading = false
+            }
+        }
     }
-    LaunchedEffect(hasPermission) { if (hasPermission) loadMedia() }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        hasPermission = permissions().any {
+            context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (hasPermission) refreshMedia() else media = emptyList()
+    }
+    LaunchedEffect(Unit) { refreshMedia() }
 
     fun shareItem(item: MediaItem) {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = if (item.isVideo) "video/*" else "image/*"
             putExtra(Intent.EXTRA_STREAM, item.uri)
+            clipData = ClipData.newUri(context.contentResolver, item.name, item.uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, "Share media"))
+        try {
+            context.startActivity(Intent.createChooser(send, "Share media"))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No app is available to share this media.", Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(context, "Unable to share this media.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun openVideo(item: MediaItem) {
@@ -155,16 +207,28 @@ fun SupToGalleryApp() {
             setDataAndType(item.uri, "video/*")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(view)
+        try {
+            context.startActivity(view)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No video player is installed.", Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(context, "Unable to open this video.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun editImage(item: MediaItem) {
         val edit = Intent(Intent.ACTION_EDIT).apply {
             setDataAndType(item.uri, "image/*")
+            clipData = ClipData.newUri(context.contentResolver, item.name, item.uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        try { context.startActivity(Intent.createChooser(edit, "Edit image")) }
-        catch (_: Exception) { android.widget.Toast.makeText(context, "No photo editor installed", android.widget.Toast.LENGTH_SHORT).show() }
+        try {
+            context.startActivity(Intent.createChooser(edit, "Edit image"))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No photo editor is installed.", Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(context, "Unable to open this image in an editor.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -187,7 +251,13 @@ fun SupToGalleryApp() {
                         IconButton(onClick = { tab = if (tab == "Favourites") "Photos" else "Favourites"; searching = false; query = "" }) { Icon(Icons.Default.Favorite, "Show favourites", tint = if (tab == "Favourites") Color(0xFFFF6B83) else MaterialTheme.colorScheme.onSurface) }
                         IconButton(onClick = { launcher.launch(permissions()) }) { Icon(Icons.Default.LockOpen, "Manage media access") }
                         if (selectedAlbum != null) { IconButton(onClick = { selectedAlbum = null }) { Icon(Icons.Default.Folder, "All albums") } }
-                        IconButton(onClick = { loadMedia() }) { Icon(Icons.Default.Collections, "Refresh gallery") }
+                        IconButton(onClick = { refreshMedia() }, enabled = !isLoading) {
+                            if (isLoading) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.Collections, "Refresh gallery")
+                            }
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF101114))
                 )
@@ -251,6 +321,10 @@ fun SupToGalleryApp() {
                                 Text("${albumItems.size} items", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                             }
                         }
+                    }
+                } else if (isLoading && media.isEmpty()) {
+                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
                 } else if (filtered.isEmpty()) {
                     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {

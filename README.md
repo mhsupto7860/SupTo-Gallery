@@ -1,20 +1,36 @@
 # SupTo Gallery
 
-A clean Android gallery app built with Kotlin and Jetpack Compose.
+SupTo Gallery is an Android photo and video gallery built with Kotlin and Jetpack Compose.
 
-## Features (v1)
-- Browse device photos and videos using Android MediaStore
-- Photos, Albums and Videos tabs
-- Search by file or album name
-- Full-screen image preview dialog
-- Dark Material 3 interface
-- Runtime media permission request
+## Features
 
-## Build
-1. Open this project in Android Studio (Hedgehog or newer).
-2. Allow Gradle sync to finish.
-3. Select **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
+- Browse device photos and videos through Android MediaStore.
+- Photos, Albums, Search, and Favourite views.
+- Album previews and item counts.
+- Full-screen photo viewer with swipe navigation and pinch-to-zoom.
+- Save favourites locally on the device.
+- Share photos and videos with Android's share chooser.
+- Open videos in an installed video player and photos in an installed editor.
+- Supports Android 6.0 (API 23) and newer.
+- Supports Android 13+ separate photo/video permissions and Android 14+ selected-media access.
+- Reads MediaStore content on an IO dispatcher to keep the interface responsive.
 
-Or push to `main` / run **Android Build** in GitHub Actions to build a debug APK. Download it from the workflow run's Artifacts section.
+## Build a debug APK
 
-Package: `com.supto.gallery`
+1. Open the project in Android Studio.
+2. Allow Gradle to sync.
+3. Run 'gradle assembleDebug', or push to 'main' to start the Android Build workflow.
+4. Download the 'supto-gallery-debug' artifact from the successful workflow run and extract the ZIP.
+
+The APK is generated at app/build/outputs/apk/debug/app-debug.apk.
+
+## Release signing
+
+The GitHub workflow produces a debug APK for testing. A distributable release APK or Play Store AAB must be signed with the owner's release keystore. Keep that keystore and its passwords private; never commit them to this repository.
+
+## App details
+
+- Application ID: com.supto.gallery
+- Version: 1.1.0
+- Minimum Android version: Android 6.0 (API 23)
+- Target SDK: 35
