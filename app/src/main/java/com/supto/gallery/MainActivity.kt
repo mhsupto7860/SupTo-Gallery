@@ -213,14 +213,27 @@ fun SupToGalleryApp() {
                 }
                 if (tab == "Albums" && selectedAlbum == null) {
                     val albums = filtered.groupBy { it.album }.toList()
-                    LazyColumn(contentPadding = padding) {
-                        columnItems(albums, key = { it.first }) { (name, albumItems) ->
-                            ListItem(
-                                headlineContent = { Text(name) },
-                                supportingContent = { Text("${albumItems.size} items") },
-                                leadingContent = { AsyncImage(albumItems.first().uri, null, Modifier.size(64.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop) },
-                                modifier = Modifier.clickable { selectedAlbum = name }
-                            )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = padding.calculateBottomPadding() + 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        gridItems(albums, key = { it.first }) { (name, albumItems) ->
+                            Column(Modifier.clickable { selectedAlbum = name }) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1.12f).clip(MaterialTheme.shapes.large)) {
+                                    AsyncImage(model = albumItems.first().uri, contentDescription = name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    Surface(
+                                        color = Color.Black.copy(alpha = 0.58f),
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                                    ) {
+                                        Text("${albumItems.size}", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    }
+                                }
+                                Text(name, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 7.dp), maxLines = 1)
+                                Text("${albumItems.size} items", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 } else if (filtered.isEmpty()) {
@@ -229,10 +242,10 @@ fun SupToGalleryApp() {
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(112.dp),
+                        columns = GridCells.Adaptive(116.dp),
                         contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 4.dp, bottom = padding.calculateBottomPadding() + 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         gridItems(filtered, key = { it.uri.toString() }) { item ->
                             Box(Modifier.aspectRatio(1f).clickable {
