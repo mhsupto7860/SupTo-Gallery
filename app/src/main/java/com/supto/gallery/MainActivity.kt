@@ -17,8 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items as columnItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -32,7 +30,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
@@ -49,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
-import kotlinx.coroutines.launch
 
 data class MediaItem(val uri: Uri, val name: String, val album: String, val isVideo: Boolean)
 
@@ -165,12 +161,13 @@ fun SupToGalleryApp() {
                     title = {
                         if (searching) TextField(query, { query = it }, placeholder = { Text("Search photos") }, singleLine = true)
                         else Column {
-                            Text("SupTo Gallery", fontWeight = FontWeight.Bold)
-                            Text("${media.size} items", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
+                            Text(selectedAlbum ?: "SupTo Gallery", fontWeight = FontWeight.Bold)
+                            Text("${media.size} photos & videos", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                         }
                     },
                     actions = {
                         IconButton(onClick = { tab = if (tab == "Favourites") "Photos" else "Favourites"; searching = false; query = "" }) { Icon(Icons.Default.Favorite, "Show favourites", tint = if (tab == "Favourites") Color(0xFFFF6B83) else MaterialTheme.colorScheme.onSurface) }
+                        if (selectedAlbum != null) { IconButton(onClick = { selectedAlbum = null }) { Icon(Icons.Default.Folder, "All albums") } }
                         IconButton(onClick = { loadMedia() }) { Icon(Icons.Default.Collections, "Refresh gallery") }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF101114))
