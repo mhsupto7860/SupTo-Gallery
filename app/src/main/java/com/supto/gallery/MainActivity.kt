@@ -79,6 +79,16 @@ fun SupToGalleryApp() {
         preferences.edit().putStringSet("favourites", updated).apply()
     }
 
+    fun hasMediaAccess(video: Boolean): Boolean {
+        val mediaPermission = if (Build.VERSION.SDK_INT >= 33) {
+            if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
+        } else Manifest.permission.READ_EXTERNAL_STORAGE
+        val hasFullAccess = context.checkSelfPermission(mediaPermission) == PackageManager.PERMISSION_GRANTED
+        val hasSelectedAccess = Build.VERSION.SDK_INT >= 34 &&
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        return hasFullAccess || hasSelectedAccess
+    }
+
     fun loadMedia() {
         val found = mutableListOf<MediaItem>()
         val collections = listOf(
@@ -107,16 +117,6 @@ fun SupToGalleryApp() {
             }
         }
         media = found.sortedByDescending { it.dateAdded }
-    }
-
-    fun hasMediaAccess(video: Boolean): Boolean {
-        val mediaPermission = if (Build.VERSION.SDK_INT >= 33) {
-            if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
-        } else Manifest.permission.READ_EXTERNAL_STORAGE
-        val hasFullAccess = context.checkSelfPermission(mediaPermission) == PackageManager.PERMISSION_GRANTED
-        val hasSelectedAccess = Build.VERSION.SDK_INT >= 34 &&
-            context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-        return hasFullAccess || hasSelectedAccess
     }
 
     fun permissions() = when {
