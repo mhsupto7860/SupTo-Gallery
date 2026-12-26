@@ -1,56 +1,136 @@
-# SupTo Gallery
+<!-- SupTo Gallery repository overview -->
+<p align="center">
+  <img src="assets/supto-gallery-banner.svg" alt="SupTo Gallery — Your memories, beautifully organized" width="100%">
+</p>
 
-SupTo Gallery is a personal Android photo and video gallery built with Kotlin and Jetpack Compose.
+<p align="center">
+  <strong>A clean, personal Android gallery for the photos and videos on your device.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/mhsupto7860/SupTo-Gallery/actions/workflows/android.yml"><img src="https://github.com/mhsupto7860/SupTo-Gallery/actions/workflows/android.yml/badge.svg" alt="Android Build"></a>
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.2.10">
+  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
+  <img src="https://img.shields.io/badge/Min%20SDK-23-informational" alt="Minimum SDK 23">
+  <img src="https://img.shields.io/badge/Version-1.2.0-blue" alt="Version 1.2.0">
+</p>
+
+---
+
+## Overview
+
+**SupTo Gallery** is a local-first Android photo and video gallery built with **Kotlin** and **Jetpack Compose**. It provides a focused way to browse device media, organize albums, find files, and keep favourite memories close.
+
+The project is designed for direct APK installation and personal use. No Play Store publishing workflow is included.
 
 ## Features
 
-- Browse device photos and videos through Android MediaStore.
-- Photos, Albums, Search, and Favourites views.
-- Album previews and item counts.
-- Full-screen photo viewer with swipe navigation and pinch-to-zoom.
-- Save favourites locally on the device.
-- Share photos and videos with Android's share chooser.
-- Open videos in an installed video player and photos in an installed editor.
-- Native Android splash screen and a branded loading state.
-- Refresh media automatically when the app resumes, including after permission changes.
-- Supports Android 6.0 (API 23) and newer.
-- Supports Android 13+ separate photo/video permissions and Android 14+ selected-media access.
-- Reads MediaStore content on an IO dispatcher to keep the interface responsive.
+| Feature | Description |
+| --- | --- |
+| **Photos & videos** | Browse images and videos indexed by Android MediaStore. |
+| **Albums** | Explore albums with previews and media counts. |
+| **Search** | Find media by filename or album name. |
+| **Favourites** | Save favourite items locally on the device. |
+| **Full-screen viewer** | Swipe between media items and zoom photos with pinch gestures. |
+| **Sharing** | Share photos and videos using Android's system share chooser. |
+| **Open with** | Open photos in an installed editor and videos in an installed player. |
+| **Refresh** | Refresh media when the app returns to the foreground or permissions change. |
+| **Modern interface** | Material 3 UI, dark theme, and native Android splash screen. |
 
-## Build APKs
+## Compatibility
 
-1. Open the project in Android Studio, or push to `main` to run GitHub Actions.
-2. The workflow runs Gradle tests and builds both Debug and Release APK variants.
-3. Download the `supto-gallery-apks` artifact from a successful workflow run and extract the ZIP.
+- **Minimum Android version:** Android 6.0 (API 23)
+- **Target SDK:** 36
+- **Application ID:** `com.supto.gallery`
+- **Current app version:** `1.2.0` (version code `4`)
 
-The Debug APK is installable for testing. The Release APK is signed only after the private signing secrets below are configured; otherwise it is generated as an unsigned APK.
+The app uses the appropriate media access permissions for supported Android versions, including Android 13+ image/video permissions and Android 14+ selected-photo access.
 
-## One-time private release signing setup
+## Download an APK
 
-A release keystore must remain private and must be backed up. Do not commit it to this public repository.
+Every push to `main` and every manual workflow dispatch runs the **Android Build** workflow.
 
-Add these four repository secrets in **Settings → Secrets and variables → Actions**:
+1. Open [GitHub Actions](https://github.com/mhsupto7860/SupTo-Gallery/actions/workflows/android.yml).
+2. Select the latest successful **Android Build** run.
+3. Open **Artifacts** and download `supto-gallery-apks`.
+4. Extract the ZIP and choose the APK you need.
 
-- `SUPTO_RELEASE_KEYSTORE_BASE64`: the keystore file encoded as one Base64 line.
-- `SUPTO_RELEASE_STORE_PASSWORD`: keystore password.
-- `SUPTO_RELEASE_KEY_ALIAS`: key alias.
-- `SUPTO_RELEASE_KEY_PASSWORD`: private-key password.
+| APK | Purpose |
+| --- | --- |
+| `app-debug.apk` | Debug build, signed with the Android debug key; suitable for installing and testing. |
+| `app-release.apk` | Signed release build; produced after release-signing secrets are configured. |
+| `app-release-unsigned.apk` | Unsigned release build; produced when release signing is not configured. |
 
-On Linux/macOS, produce the Base64 value with:
+> **Note:** You do not need release-signing secrets to build or use the Debug APK. GitHub Actions artifacts are retained for 30 days.
 
-```sh
-base64 < SupTo-Gallery-release.jks | tr -d '\n'
+## Build locally
+
+### Requirements
+
+- Android Studio with Android SDK Platform 36
+- JDK 17
+- Gradle 8.11.1
+
+### Build commands
+
+From the repository root, run:
+
+```bash
+gradle --no-daemon testDebugUnitTest assembleDebug
 ```
 
-After saving the secrets, run the **Android Build** workflow. The artifact will contain `app-release.apk` (signed) and `app-debug.apk`.
+To build both APK variants:
 
-Keep at least two secure backups of the keystore and its passwords. Losing the key can prevent installing future updates over the existing app.
+```bash
+gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
+```
 
-## App details
+Build outputs are written under `app/build/outputs/apk/`.
 
-- Application ID: `com.supto.gallery`
-- Version: `1.2.0`
-- Version code: `4`
-- Minimum Android version: Android 6.0 (API 23)
-- Target SDK: 36 (Android 16)
-- Distribution: direct APK installation; no Play Store workflow is configured.
+For private release signing, see the [Release signing guide](docs/RELEASING.md). Signing credentials and keystore files must never be committed to this repository.
+
+## Technology stack
+
+- **Language:** Kotlin 2.2.10
+- **UI:** Jetpack Compose and Material 3
+- **Android Gradle Plugin:** 8.10.0
+- **Media access:** Android MediaStore
+- **Image loading:** Coil
+- **Local favourites:** Android SharedPreferences
+- **Automation:** GitHub Actions
+
+## Project structure
+
+```text
+SupTo-Gallery/
+├── .github/
+│   ├── ISSUE_TEMPLATE/       # Bug and feature request forms
+│   ├── workflows/            # Android build workflow
+│   └── pull_request_template.md
+├── app/
+│   └── src/main/
+│       ├── java/com/supto/gallery/
+│       │   └── MainActivity.kt
+│       └── res/              # App icon and theme resources
+├── assets/                   # Repository branding
+├── docs/                     # Development and release guides
+├── .editorconfig
+├── .gitignore
+├── CONTRIBUTING.md
+└── README.md
+```
+
+## Privacy
+
+SupTo Gallery reads media through Android's MediaStore and stores favourites locally on the device. The current app manifest does not request the Internet permission. Media access is controlled by Android's runtime permission system.
+
+## Contributing
+
+Suggestions and focused improvements are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request.
+
+---
+
+<p align="center">
+  <sub>Made with care for everyday memories.</sub>
+</p>

@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a reproducible problem in SupTo Gallery.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve SupTo Gallery. Please do not attach private photos, videos, or other personal media.
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: The version shown by your installed build.
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: Android version
+      description: Include the Android version and device model if known.
+      placeholder: "Android 14, Pixel 7"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the steps that consistently reproduce the issue.
+      placeholder: "1. Open the app…"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
