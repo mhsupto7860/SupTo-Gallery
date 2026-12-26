@@ -47,7 +47,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 
-data class MediaItem(val uri: Uri, val name: String, val album: String, val isVideo: Boolean)
+data class MediaItem(val uri: Uri, val name: String, val album: String, val isVideo: Boolean, val dateAdded: Long = 0L)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,10 +85,7 @@ fun SupToGalleryApp() {
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true
         )
         collections.forEach { (collection, video) ->
-            val permission = if (Build.VERSION.SDK_INT >= 33) {
-                if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
-            } else Manifest.permission.READ_EXTERNAL_STORAGE
-            if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) return@forEach
+            if (!hasMediaAccess(video)) return@forEach
             val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED)
             context.contentResolver.query(collection, projection, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
@@ -99,20 +96,40 @@ fun SupToGalleryApp() {
                     val id = cursor.getLong(idCol)
                     val date = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
                     found += MediaItem(
-                        ContentUris.withAppendedId(collection, id),
-                        cursor.getString(nameCol) ?: "Media",
-                        if (albumCol >= 0) cursor.getString(albumCol) ?: "Other" else "Other",
-                        video
-                    ).also { }
+                        uri = ContentUris.withAppendedId(collection, id),
+                        name = cursor.getString(nameCol) ?: "Media",
+                        album = if (albumCol >= 0) cursor.getString(albumCol) ?: "Other" else "Other",
+                        isVideo = video,
+                        dateAdded = date
+                    )
                 }
             }
         }
-        media = found
+        media = found.sortedByDescending { it.dateAdded }
     }
 
-    fun permissions() = if (Build.VERSION.SDK_INT >= 33) {
-        arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-    } else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    fun hasMediaAccess(video: Boolean): Boolean {
+        val mediaPermission = if (Build.VERSION.SDK_INT >= 33) {
+            if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
+        } else Manifest.permission.READ_EXTERNAL_STORAGE
+        val hasFullAccess = context.checkSelfPermission(mediaPermission) == PackageManager.PERMISSION_GRANTED
+        val hasSelectedAccess = Build.VERSION.SDK_INT >= 34 &&
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        return hasFullAccess || hasSelectedAccess
+    }
+
+    fun permissions() = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        )
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO
+        )
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
 
     var hasPermission by remember {
         mutableStateOf(permissions().any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED })
