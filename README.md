@@ -31,6 +31,6 @@ The GitHub workflow produces a debug APK for testing. A distributable release AP
 ## App details
 
 - Application ID: com.supto.gallery
-- Version: 1.1.0
+- Version: 1.1.1
 - Minimum Android version: Android 6.0 (API 23)
-- Target SDK: 35
+- Target SDK: 36 (Android 16)

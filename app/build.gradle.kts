@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "com.supto.gallery"
-    compileSdk = 35
+    compileSdk = 36
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -14,9 +14,9 @@ android {
     defaultConfig {
         applicationId = "com.supto.gallery"
         minSdk = 23
-        targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.1.1"
     }
 }
 dependencies {
