@@ -59,6 +59,10 @@ fun SupToGalleryApp() {
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true
         )
         collections.forEach { (collection, video) ->
+            val requiredPermission = if (Build.VERSION.SDK_INT >= 33) {
+                if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
+            } else Manifest.permission.READ_EXTERNAL_STORAGE
+            if (context.checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) return@forEach
             val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
             context.contentResolver.query(collection, projection, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
