@@ -3,22 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-android {
-    namespace = "com.supto.gallery"
-    compileSdk = 36
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions { jvmTarget = "17" }
-    defaultConfig {
-        applicationId = "com.supto.gallery"
-        minSdk = 23
-        targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.0"
-    }
-}
+
 val releaseStorePath = providers.environmentVariable("SUPTO_RELEASE_STORE_FILE").orNull
 val releaseStorePassword = providers.environmentVariable("SUPTO_RELEASE_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("SUPTO_RELEASE_KEY_ALIAS").orNull
@@ -30,6 +15,25 @@ val releaseSigningConfigured = !releaseStorePath.isNullOrBlank() &&
     file(releaseStorePath).exists()
 
 android {
+    namespace = "com.supto.gallery"
+    compileSdk = 36
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    defaultConfig {
+        applicationId = "com.supto.gallery"
+        minSdk = 23
+        targetSdk = 36
+        versionCode = 4
+        versionName = "1.2.0"
+    }
+
     signingConfigs {
         create("release") {
             if (releaseSigningConfigured) {
@@ -40,6 +44,7 @@ android {
             }
         }
     }
+
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
