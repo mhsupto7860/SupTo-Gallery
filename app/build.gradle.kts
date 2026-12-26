@@ -53,6 +53,12 @@ android {
             }
         }
     }
+
+    // The app is distributed directly as a personal APK; skip release-only
+    // lint dependency downloads that can be throttled by Maven Central.
+    lint {
+        checkReleaseBuilds = false
+    }
 }
 
 dependencies {
