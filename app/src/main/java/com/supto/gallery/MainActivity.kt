@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentUris
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -46,6 +45,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -184,7 +186,15 @@ fun SupToGalleryApp() {
         }
         if (hasPermission) refreshMedia() else media = emptyList()
     }
-    LaunchedEffect(Unit) { refreshMedia() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshMedia()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        refreshMedia()
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     fun shareItem(item: MediaItem) {
         val send = Intent(Intent.ACTION_SEND).apply {
@@ -288,7 +298,7 @@ fun SupToGalleryApp() {
                     Button(onClick = { launcher.launch(permissions()) }) { Text("Grant access") }
                 }
             } else {
-                val filtered = media.filter { item ->
+                val filtered = remember(media, tab, favourites, selectedAlbum, query) { media.filter { item ->
                     (when(tab) {
                         "Photos" -> true
                         "Favourites" -> item.uri.toString() in favourites
@@ -296,7 +306,7 @@ fun SupToGalleryApp() {
                     }) &&
                     (selectedAlbum == null || item.album == selectedAlbum) &&
                     (query.isBlank() || item.name.contains(query, true) || item.album.contains(query, true))
-                }
+                } }
                 if (tab == "Albums" && selectedAlbum == null) {
                     val albums = filtered.groupBy { it.album }.toList()
                     LazyVerticalGrid(
@@ -355,7 +365,6 @@ fun SupToGalleryApp() {
             val photoItems = media.filter { !it.isVideo }
             val startIndex = photoItems.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
             val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { photoItems.size })
-            val scope = rememberCoroutineScope()
             Dialog(
                 onDismissRequest = { selected = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
