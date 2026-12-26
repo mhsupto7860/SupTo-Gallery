@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -184,6 +185,7 @@ fun SupToGalleryApp() {
                     },
                     actions = {
                         IconButton(onClick = { tab = if (tab == "Favourites") "Photos" else "Favourites"; searching = false; query = "" }) { Icon(Icons.Default.Favorite, "Show favourites", tint = if (tab == "Favourites") Color(0xFFFF6B83) else MaterialTheme.colorScheme.onSurface) }
+                        IconButton(onClick = { launcher.launch(permissions()) }) { Icon(Icons.Default.LockOpen, "Manage media access") }
                         if (selectedAlbum != null) { IconButton(onClick = { selectedAlbum = null }) { Icon(Icons.Default.Folder, "All albums") } }
                         IconButton(onClick = { loadMedia() }) { Icon(Icons.Default.Collections, "Refresh gallery") }
                     },
