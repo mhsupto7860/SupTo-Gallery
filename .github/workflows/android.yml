@@ -44,9 +44,16 @@ jobs:
           SUPTO_RELEASE_KEY_PASSWORD: ${{ secrets.SUPTO_RELEASE_KEY_PASSWORD }}
 
       - name: Verify APK outputs
+        env:
+          SUPTO_RELEASE_STORE_PASSWORD: ${{ secrets.SUPTO_RELEASE_STORE_PASSWORD }}
+          SUPTO_RELEASE_KEY_ALIAS: ${{ secrets.SUPTO_RELEASE_KEY_ALIAS }}
+          SUPTO_RELEASE_KEY_PASSWORD: ${{ secrets.SUPTO_RELEASE_KEY_PASSWORD }}
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
-          if [ -f "$RUNNER_TEMP/supto-gallery-release.jks" ]; then
+          if [ -f "$RUNNER_TEMP/supto-gallery-release.jks" ] && \
+             [ -n "$SUPTO_RELEASE_STORE_PASSWORD" ] && \
+             [ -n "$SUPTO_RELEASE_KEY_ALIAS" ] && \
+             [ -n "$SUPTO_RELEASE_KEY_PASSWORD" ]; then
             test -s app/build/outputs/apk/release/app-release.apk
           else
             test -s app/build/outputs/apk/release/app-release-unsigned.apk
