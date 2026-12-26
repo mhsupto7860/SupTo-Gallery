@@ -2,6 +2,7 @@ package com.supto.gallery
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -11,28 +12,44 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as columnItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 data class MediaItem(val uri: Uri, val name: String, val album: String, val isVideo: Boolean)
 
@@ -43,15 +60,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SupToGalleryApp() {
     val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("supto_gallery", android.content.Context.MODE_PRIVATE) }
+    var favourites by remember {
+        mutableStateOf(preferences.getStringSet("favourites", emptySet())?.toSet() ?: emptySet())
+    }
     var media by remember { mutableStateOf(emptyList<MediaItem>()) }
     var tab by remember { mutableStateOf("Photos") }
     var selected by remember { mutableStateOf<MediaItem?>(null) }
+    var selectedAlbum by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
+
+    fun toggleFavourite(item: MediaItem) {
+        val updated = favourites.toMutableSet()
+        if (!updated.add(item.uri.toString())) updated.remove(item.uri.toString())
+        favourites = updated
+        preferences.edit().putStringSet("favourites", updated).apply()
+    }
 
     fun loadMedia() {
         val found = mutableListOf<MediaItem>()
@@ -60,31 +89,69 @@ fun SupToGalleryApp() {
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true
         )
         collections.forEach { (collection, video) ->
-            val requiredPermission = if (Build.VERSION.SDK_INT >= 33) {
+            val permission = if (Build.VERSION.SDK_INT >= 33) {
                 if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
             } else Manifest.permission.READ_EXTERNAL_STORAGE
-            if (context.checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) return@forEach
-            val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+            if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) return@forEach
+            val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED)
             context.contentResolver.query(collection, projection, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 val albumCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
-                    found += MediaItem(ContentUris.withAppendedId(collection, id), cursor.getString(nameCol) ?: "Media", if (albumCol >= 0) cursor.getString(albumCol) ?: "Other" else "Other", video)
+                    val date = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
+                    found += MediaItem(
+                        ContentUris.withAppendedId(collection, id),
+                        cursor.getString(nameCol) ?: "Media",
+                        if (albumCol >= 0) cursor.getString(albumCol) ?: "Other" else "Other",
+                        video
+                    ).also { }
                 }
             }
         }
-        media = found.sortedByDescending { it.uri.lastPathSegment?.toLongOrNull() ?: 0L }
+        media = found
     }
 
-    fun permissions() = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-    var hasPermission by remember { mutableStateOf(permissions().all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) }
+    fun permissions() = if (Build.VERSION.SDK_INT >= 33) {
+        arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+    } else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    var hasPermission by remember {
+        mutableStateOf(permissions().any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED })
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         hasPermission = result.values.any { it }
         if (hasPermission) loadMedia()
     }
     LaunchedEffect(hasPermission) { if (hasPermission) loadMedia() }
+
+    fun shareItem(item: MediaItem) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = if (item.isVideo) "video/*" else "image/*"
+            putExtra(Intent.EXTRA_STREAM, item.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, "Share media"))
+    }
+
+    fun openVideo(item: MediaItem) {
+        val view = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(item.uri, "video/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(view)
+    }
+
+    fun editImage(item: MediaItem) {
+        val edit = Intent(Intent.ACTION_EDIT).apply {
+            setDataAndType(item.uri, "image/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try { context.startActivity(Intent.createChooser(edit, "Edit image")) }
+        catch (_: Exception) { android.widget.Toast.makeText(context, "No photo editor installed", android.widget.Toast.LENGTH_SHORT).show() }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF9FC3FF), background = Color(0xFF101114),
@@ -95,20 +162,34 @@ fun SupToGalleryApp() {
             containerColor = Color(0xFF101114),
             topBar = {
                 TopAppBar(
-                    title = { if (searching) TextField(query, { query = it }, placeholder = { Text("Search photos") }, singleLine = true) else Column {
-                        Text("SupTo Gallery", fontWeight = FontWeight.Bold)
-                        Text("${media.size} items", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
-                    } },
-                    actions = { IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Default.Search, "Search") } },
+                    title = {
+                        if (searching) TextField(query, { query = it }, placeholder = { Text("Search photos") }, singleLine = true)
+                        else Column {
+                            Text("SupTo Gallery", fontWeight = FontWeight.Bold)
+                            Text("${media.size} items", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Default.Search, "Search") }
+                        IconButton(onClick = { loadMedia() }) { Icon(Icons.Default.Collections, "Refresh gallery") }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF101114))
                 )
             },
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF191B20)) {
-                    listOf("Photos", "Albums", "Videos").forEach { item ->
-                        NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = {
-                            Icon(when(item) { "Photos" -> Icons.Default.Image; "Albums" -> Icons.Default.Folder; else -> Icons.Default.Movie }, item)
-                        }, label = { Text(item) })
+                    listOf("Photos", "Albums", "Videos", "Favourites").forEach { item ->
+                        NavigationBarItem(
+                            selected = tab == item,
+                            onClick = { tab = item; selectedAlbum = null },
+                            icon = { Icon(when(item) {
+                                "Photos" -> Icons.Default.Image
+                                "Albums" -> Icons.Default.Folder
+                                "Videos" -> Icons.Default.Movie
+                                else -> Icons.Default.Favorite
+                            }, item) },
+                            label = { Text(item) }
+                        )
                     }
                 }
             }
@@ -122,19 +203,24 @@ fun SupToGalleryApp() {
                 }
             } else {
                 val filtered = media.filter { item ->
-                    (when(tab) { "Videos" -> item.isVideo; "Photos" -> !item.isVideo; else -> true }) &&
+                    (when(tab) {
+                        "Videos" -> item.isVideo
+                        "Photos" -> !item.isVideo
+                        "Favourites" -> item.uri.toString() in favourites
+                        else -> true
+                    }) &&
+                    (selectedAlbum == null || item.album == selectedAlbum) &&
                     (query.isBlank() || item.name.contains(query, true) || item.album.contains(query, true))
                 }
-                if (tab == "Albums") {
+                if (tab == "Albums" && selectedAlbum == null) {
                     val albums = filtered.groupBy { it.album }.toList()
-                    androidx.compose.foundation.lazy.LazyColumn(contentPadding = padding) {
-                        items(albums.size) { index ->
-                            val (name, items) = albums[index]
+                    LazyColumn(contentPadding = padding) {
+                        columnItems(albums, key = { it.first }) { (name, albumItems) ->
                             ListItem(
                                 headlineContent = { Text(name) },
-                                supportingContent = { Text("${items.size} items") },
-                                leadingContent = { AsyncImage(items.first().uri, null, Modifier.size(64.dp), contentScale = ContentScale.Crop) },
-                                modifier = Modifier.clickable { tab = if (items.first().isVideo) "Videos" else "Photos" }
+                                supportingContent = { Text("${albumItems.size} items") },
+                                leadingContent = { AsyncImage(albumItems.first().uri, null, Modifier.size(64.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop) },
+                                modifier = Modifier.clickable { selectedAlbum = name }
                             )
                         }
                     }
@@ -143,24 +229,80 @@ fun SupToGalleryApp() {
                         Text(if (media.isEmpty()) "No photos or videos found" else "No matching items", color = Color.LightGray)
                     }
                 } else {
-                    LazyVerticalGrid(columns = GridCells.Adaptive(112.dp), contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 4.dp, bottom = padding.calculateBottomPadding() + 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        items(filtered, key = { it.uri.toString() }) { item ->
-                            Box(Modifier.aspectRatio(1f).clickable { selected = item }) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(112.dp),
+                        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 4.dp, bottom = padding.calculateBottomPadding() + 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        gridItems(filtered, key = { it.uri.toString() }) { item ->
+                            Box(Modifier.aspectRatio(1f).clickable {
+                                if (item.isVideo) openVideo(item) else selected = item
+                            }) {
                                 AsyncImage(item.uri, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 if (item.isVideo) Icon(Icons.Default.Movie, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                                if (item.uri.toString() in favourites) Icon(Icons.Default.Favorite, null, tint = Color(0xFFFF6B83), modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp))
                             }
                         }
                     }
                 }
             }
         }
+
         selected?.let { item ->
-            androidx.compose.ui.window.Dialog(onDismissRequest = { selected = null }) {
-                Surface(color = Color(0xFF191B20), shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                        AsyncImage(item.uri, item.name, Modifier.fillMaxWidth().heightIn(max = 560.dp), contentScale = ContentScale.Fit)
-                        Text(item.name, Modifier.padding(12.dp), color = Color.White)
-                        TextButton(onClick = { selected = null }, modifier = Modifier.align(Alignment.End)) { Text("Close") }
+            val photoItems = media.filter { !it.isVideo }
+            val startIndex = photoItems.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
+            val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { photoItems.size })
+            val scope = rememberCoroutineScope()
+            Dialog(
+                onDismissRequest = { selected = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+            ) {
+                Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize()) {
+                        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                            val photo = photoItems[page]
+                            var scale by remember(photo.uri) { mutableFloatStateOf(1f) }
+                            var offsetX by remember(photo.uri) { mutableFloatStateOf(0f) }
+                            var offsetY by remember(photo.uri) { mutableFloatStateOf(0f) }
+                            val transformState = rememberTransformableState { zoom, pan, _ ->
+                                scale = (scale * zoom).coerceIn(1f, 5f)
+                                offsetX += pan.x
+                                offsetY += pan.y
+                            }
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                AsyncImage(
+                                    model = photo.uri,
+                                    contentDescription = photo.name,
+                                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                                        scaleX = scale; scaleY = scale
+                                        translationX = offsetX; translationY = offsetY
+                                    }.transformable(transformState),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { selected = null }) { Icon(Icons.Default.Collections, "Close viewer", tint = Color.White) }
+                            Text("${pagerState.currentPage + 1} / ${photoItems.size}", color = Color.White)
+                            val current = photoItems.getOrNull(pagerState.currentPage) ?: item
+                            Row {
+                                IconButton(onClick = { toggleFavourite(current) }) {
+                                    Icon(if (current.uri.toString() in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favourite", tint = if (current.uri.toString() in favourites) Color(0xFFFF6B83) else Color.White)
+                                }
+                                IconButton(onClick = { shareItem(current) }) { Icon(Icons.Default.Share, "Share", tint = Color.White) }
+                                IconButton(onClick = { editImage(current) }) { Icon(Icons.Default.Edit, "Edit", tint = Color.White) }
+                            }
+                        }
+                        Text(
+                            photoItems.getOrNull(pagerState.currentPage)?.name ?: item.name,
+                            color = Color.White,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp)
+                        )
                     }
                 }
             }
