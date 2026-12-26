@@ -196,6 +196,19 @@ fun SupToGalleryApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Share one filtered list between the grid and viewer so browsing stays in context.
+    val filtered = remember(media, tab, favourites, selectedAlbum, query) {
+        media.filter { item ->
+            (when (tab) {
+                "Photos" -> true
+                "Favourites" -> item.uri.toString() in favourites
+                else -> true
+            }) &&
+                (selectedAlbum == null || item.album == selectedAlbum) &&
+                (query.isBlank() || item.name.contains(query, true) || item.album.contains(query, true))
+        }
+    }
+
     fun shareItem(item: MediaItem) {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = if (item.isVideo) "video/*" else "image/*"
@@ -251,14 +264,39 @@ fun SupToGalleryApp() {
             topBar = {
                 TopAppBar(
                     title = {
-                        if (searching) TextField(query, { query = it }, placeholder = { Text("Search photos") }, singleLine = true)
+                        if (searching) TextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Search photos and videos") },
+                            singleLine = true,
+                            trailingIcon = {
+                                if (query.isNotEmpty()) {
+                                    IconButton(onClick = { query = "" }) {
+                                        Icon(Icons.Default.Collections, contentDescription = "Clear search")
+                                    }
+                                }
+                            }
+                        )
                         else Column {
                             Text(selectedAlbum ?: "SupTo Gallery", fontWeight = FontWeight.Bold)
                             Text("${media.size} photos & videos", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                         }
                     },
                     actions = {
-                        IconButton(onClick = { tab = if (tab == "Favourites") "Photos" else "Favourites"; searching = false; query = "" }) { Icon(Icons.Default.Favorite, "Show favourites", tint = if (tab == "Favourites") Color(0xFFFF6B83) else MaterialTheme.colorScheme.onSurface) }
+                        IconButton(onClick = {
+                            tab = if (tab == "Favourites") "Photos" else "Favourites"
+                            selectedAlbum = null
+                            selected = null
+                            searching = false
+                            query = ""
+                        }) {
+                            Icon(
+                                Icons.Default.Favorite,
+                                "Show favourites",
+                                tint = if (tab == "Favourites") Color(0xFFFF6B83) else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         IconButton(onClick = { launcher.launch(permissions()) }) { Icon(Icons.Default.LockOpen, "Manage media access") }
                         if (selectedAlbum != null) { IconButton(onClick = { selectedAlbum = null }) { Icon(Icons.Default.Folder, "All albums") } }
                         IconButton(onClick = { refreshMedia() }, enabled = !isLoading) {
@@ -277,7 +315,13 @@ fun SupToGalleryApp() {
                     listOf("Photos", "Albums", "Search").forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
-                            onClick = { tab = item; selectedAlbum = null; if (item == "Search") searching = true else { searching = false; query = "" } },
+                            onClick = {
+                                tab = item
+                                selectedAlbum = null
+                                selected = null
+                                if (item == "Search") searching = true
+                                else { searching = false; query = "" }
+                            },
                             icon = { Icon(when(item) {
                                 "Photos" -> Icons.Default.Image
                                 "Albums" -> Icons.Default.Folder
@@ -298,15 +342,6 @@ fun SupToGalleryApp() {
                     Button(onClick = { launcher.launch(permissions()) }) { Text("Grant access") }
                 }
             } else {
-                val filtered = remember(media, tab, favourites, selectedAlbum, query) { media.filter { item ->
-                    (when(tab) {
-                        "Photos" -> true
-                        "Favourites" -> item.uri.toString() in favourites
-                        else -> true
-                    }) &&
-                    (selectedAlbum == null || item.album == selectedAlbum) &&
-                    (query.isBlank() || item.name.contains(query, true) || item.album.contains(query, true))
-                } }
                 if (tab == "Albums" && selectedAlbum == null) {
                     val albums = filtered.groupBy { it.album }.toList()
                     LazyVerticalGrid(
@@ -333,12 +368,66 @@ fun SupToGalleryApp() {
                         }
                     }
                 } else if (isLoading && media.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxSize().padding(padding),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            color = Color(0xFF202A3A),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            modifier = Modifier.size(88.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Collections,
+                                    contentDescription = null,
+                                    tint = Color(0xFF9FC3FF),
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text("SupTo Gallery", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Your memories, beautifully organized", color = Color.LightGray)
+                        Spacer(Modifier.height(24.dp))
                         CircularProgressIndicator()
                     }
                 } else if (filtered.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                        Text(if (media.isEmpty()) "No photos or videos found" else "No matching items", color = Color.LightGray)
+                    Column(
+                        Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            if (query.isNotBlank()) Icons.Default.Search else Icons.Default.Collections,
+                            contentDescription = null,
+                            tint = Color(0xFF9FC3FF),
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            when {
+                                query.isNotBlank() -> "No matching items"
+                                selectedAlbum != null -> "This album is empty"
+                                else -> "No photos or videos found"
+                            },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            when {
+                                query.isNotBlank() -> "Try another name or clear your search."
+                                selectedAlbum != null -> "Items in this album may have been moved or removed."
+                                else -> "Add photos or videos to your device, then refresh."
+                            },
+                            color = Color.LightGray
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        if (query.isNotBlank()) {
+                            OutlinedButton(onClick = { query = "" }) { Text("Clear search") }
+                        } else {
+                            Button(onClick = { refreshMedia() }, enabled = !isLoading) { Text("Refresh gallery") }
+                        }
                     }
                 } else {
                     LazyVerticalGrid(
@@ -362,7 +451,7 @@ fun SupToGalleryApp() {
         }
 
         selected?.let { item ->
-            val photoItems = media.filter { !it.isVideo }
+            val photoItems = filtered.filter { !it.isVideo }
             val startIndex = photoItems.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
             val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { photoItems.size })
             Dialog(
@@ -377,9 +466,16 @@ fun SupToGalleryApp() {
                             var offsetX by remember(photo.uri) { mutableFloatStateOf(0f) }
                             var offsetY by remember(photo.uri) { mutableFloatStateOf(0f) }
                             val transformState = rememberTransformableState { zoom, pan, _ ->
-                                scale = (scale * zoom).coerceIn(1f, 5f)
-                                offsetX += pan.x
-                                offsetY += pan.y
+                                val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                                if (nextScale <= 1.001f) {
+                                    scale = 1f
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                } else {
+                                    scale = nextScale
+                                    offsetX += pan.x
+                                    offsetY += pan.y
+                                }
                             }
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 AsyncImage(
