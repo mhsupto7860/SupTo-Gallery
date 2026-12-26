@@ -170,7 +170,7 @@ fun SupToGalleryApp() {
                         }
                     },
                     actions = {
-                        IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Default.Search, "Search") }
+                        IconButton(onClick = { tab = if (tab == "Favourites") "Photos" else "Favourites"; searching = false; query = "" }) { Icon(Icons.Default.Favorite, "Show favourites", tint = if (tab == "Favourites") Color(0xFFFF6B83) else MaterialTheme.colorScheme.onSurface) }
                         IconButton(onClick = { loadMedia() }) { Icon(Icons.Default.Collections, "Refresh gallery") }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF101114))
@@ -178,14 +178,14 @@ fun SupToGalleryApp() {
             },
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF191B20)) {
-                    listOf("Photos", "Albums", "Videos", "Favourites").forEach { item ->
+                    listOf("Photos", "Albums", "Search").forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
-                            onClick = { tab = item; selectedAlbum = null },
+                            onClick = { tab = item; selectedAlbum = null; if (item == "Search") searching = true else { searching = false; query = "" } },
                             icon = { Icon(when(item) {
                                 "Photos" -> Icons.Default.Image
                                 "Albums" -> Icons.Default.Folder
-                                "Videos" -> Icons.Default.Movie
+                                "Search" -> Icons.Default.Search
                                 else -> Icons.Default.Favorite
                             }, item) },
                             label = { Text(item) }
@@ -204,8 +204,7 @@ fun SupToGalleryApp() {
             } else {
                 val filtered = media.filter { item ->
                     (when(tab) {
-                        "Videos" -> item.isVideo
-                        "Photos" -> !item.isVideo
+                        "Photos" -> true
                         "Favourites" -> item.uri.toString() in favourites
                         else -> true
                     }) &&
